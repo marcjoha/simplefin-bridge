@@ -11,27 +11,22 @@ Thumbs.db
 # Environment & secrets
 .env
 .env.*
-!.env.example
 *.pem
 *.key
+cdp_api_key.json
+*credentials*.json
 
 # Logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Node.js
-node_modules/
-dist/
-build/
-coverage/
-.turbo/
 
 # Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+
+# Local bridge state & dev secrets
+.local-state/

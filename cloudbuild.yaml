@@ -1,0 +1,17 @@
+steps:
+  - id: build-api
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.api", "-t", "${_API_IMAGE}", "."]
+    waitFor: ["-"]
+  - id: build-sync
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.sync", "-t", "${_SYNC_IMAGE}", "."]
+    waitFor: ["-"]
+
+images:
+  - "${_API_IMAGE}"
+  - "${_SYNC_IMAGE}"
+
+# Builds run as the user-specified simplefin-build-sa, which requires an explicit logging mode.
+options:
+  logging: CLOUD_LOGGING_ONLY

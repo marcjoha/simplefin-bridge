@@ -1,0 +1,10 @@
+# Allowlist build inputs so local secrets, tests, or scratch files never upload to Cloud Build GCS.
+*
+!Dockerfile.api
+!Dockerfile.sync
+!requirements-api.txt
+!requirements-sync.txt
+!src/
+!src/**
+**/__pycache__/
+*.py[cod]
