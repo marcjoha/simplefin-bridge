@@ -1,6 +1,6 @@
 # simplefin-bridge
 
-A **SimpleFIN Protocol (v1.0)** bridge designed for Google Cloud Run (`europe-north2`) and budgeting apps like **ZeroSum**, shipping with **Avanza** (Playwright) and **Coinbase** (CDP ES256 JWT) sources. Each source is exposed as one total-balance account in SEK.
+A **SimpleFIN Protocol (v1.0)** bridge designed for Google Cloud Run (`europe-north2`) and budgeting apps like **ZeroSum**, shipping with **Avanza** (Playwright) and **Coinbase** (CDP ES256 JWT) sources. Each source is exposed as one total-balance account in SEK, emitting synthetic `Balance Adjustment` delta transactions whenever a sync observes a balance change (retained for 90 days) so tracking accounts update automatically.
 
 ## Architecture
 
@@ -124,7 +124,7 @@ Commit first. `deploy.sh` builds both images in parallel via Cloud Build, tags t
    STATE_BACKEND=gcs GCS_BUCKET=<GCP_PROJECT_ID>-simplefin-bridge-state \
      PYTHONPATH=src .venv/bin/python -m simplefin_bridge.cli create-token --base-url <API_URL>
    ```
-3. In ZeroSum, go to **Bank Sync → Your own provider / Connect SimpleFIN** and paste the Setup Token.
+3. In ZeroSum, go to **Bank Sync → Your own provider / Connect SimpleFIN** and paste the Setup Token. Link each account, then run a one-time **Reconcile** on each tracking account to align the starting balance with the bridge's baseline; subsequent daily syncs post automatic `Balance Adjustment` delta transactions.
 
 ### Operations
 - **Circuit breaker tripped:** fix the cause (for example, update credentials with `set-secrets.sh`), then reset and trigger a sync:

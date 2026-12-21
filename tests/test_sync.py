@@ -3,7 +3,12 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
-from simplefin_bridge.models import SourceOrg, SourceState, source_state_key
+from simplefin_bridge.models import (
+    TRANSACTION_RETENTION_SECONDS,
+    SourceOrg,
+    SourceState,
+    source_state_key,
+)
 from simplefin_bridge.sources.base import Source, SourceAuthError, SourceError
 from simplefin_bridge.storage import LocalFileStateStore
 from simplefin_bridge.sync import reset_circuit, sync_source
@@ -91,3 +96,45 @@ def test_auth_error_opens_circuit_immediately_until_reset(tmp_path: Path) -> Non
     saved_after = SourceState.from_dict(store.read_json(source_state_key("demo")))
     assert saved_after.circuit_open is False
     assert saved_after.balance == "1050.00"
+
+
+def test_sync_records_balance_delta_transactions_and_prunes_old(tmp_path: Path) -> None:
+    store = LocalFileStateStore(tmp_path)
+    source = StubSource("demo", balance="1000.00")
+
+    # Initial baseline sync emits no transaction
+    assert sync_source(store, source, now=1_000_000) == "ok"
+    state = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert state.transactions == []
+
+    # Unchanged balance emits no transaction
+    assert sync_source(store, source, now=1_086_400) == "ok"
+    state = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert state.transactions == []
+
+    # Positive delta emits transaction
+    source.balance = "1250.50"
+    assert sync_source(store, source, now=1_172_800) == "ok"
+    state = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert len(state.transactions) == 1
+    tx1 = state.transactions[0]
+    assert tx1.id == "demo-adj-1172800"
+    assert tx1.posted == 1_172_800
+    assert tx1.amount == "250.50"
+    assert tx1.description == "Balance Adjustment"
+    assert tx1.payee == "Balance Adjustment"
+    assert tx1.memo == "Balance 1000.00 -> 1250.50 SEK"
+
+    # Negative delta emits transaction
+    source.balance = "1200.25"
+    assert sync_source(store, source, now=1_259_200) == "ok"
+    state = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert [t.amount for t in state.transactions] == ["250.50", "-50.25"]
+
+    # Sync after retention window prunes expired transactions
+    source.balance = "1300.25"
+    later = 1_172_800 + TRANSACTION_RETENTION_SECONDS + 1
+    assert sync_source(store, source, now=later) == "ok"
+    state = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert [t.posted for t in state.transactions] == [1_259_200, later]
+    assert [t.amount for t in state.transactions] == ["-50.25", "100.00"]

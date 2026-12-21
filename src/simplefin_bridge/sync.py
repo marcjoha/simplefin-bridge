@@ -3,8 +3,16 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import asdict
+from decimal import Decimal
 
-from simplefin_bridge.models import SourceState, format_sek, source_state_key
+from simplefin_bridge.models import (
+    CURRENCY,
+    TRANSACTION_RETENTION_SECONDS,
+    BalanceTransaction,
+    SourceState,
+    format_sek,
+    source_state_key,
+)
 from simplefin_bridge.sources.base import Source, SourceAuthError, SourceError
 from simplefin_bridge.storage import StateStore, read_source_state
 
@@ -48,7 +56,28 @@ def sync_source(
         log.error("Sync failed for %s: %s", sid, state.last_error)
         return "failed"
 
-    state.balance = format_sek(total_sek)
+    new_balance = format_sek(total_sek)
+    prev_balance = state.balance
+    if prev_balance is not None:
+        delta = Decimal(new_balance) - Decimal(prev_balance)
+        if delta != Decimal("0.00"):
+            tx_id = f"{sid}-adj-{ts}"
+            if any(t.id == tx_id for t in state.transactions):
+                tx_id = f"{tx_id}-{len(state.transactions)}"
+            state.transactions.append(
+                BalanceTransaction(
+                    id=tx_id,
+                    posted=ts,
+                    amount=format_sek(delta),
+                    description="Balance Adjustment",
+                    payee="Balance Adjustment",
+                    memo=f"Balance {prev_balance} -> {new_balance} {CURRENCY}",
+                )
+            )
+    cutoff = ts - TRANSACTION_RETENTION_SECONDS
+    state.transactions = [t for t in state.transactions if t.posted >= cutoff]
+
+    state.balance = new_balance
     state.last_success_at = ts
     state.last_error = None
     store.write_json(key, asdict(state))

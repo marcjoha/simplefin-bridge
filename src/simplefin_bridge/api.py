@@ -42,6 +42,15 @@ def _client_errors(
     return []
 
 
+def _parse_optional_int(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def _parse_basic_auth(auth_header: str | None) -> tuple[str, str] | None:
     if not auth_header:
         return None
@@ -103,9 +112,11 @@ def create_app(
         request: Request,
         response: Response,
         account: Annotated[list[str] | None, Query()] = None,
+        start_date: Annotated[str | None, Query(alias="start-date")] = None,
+        end_date: Annotated[str | None, Query(alias="end-date")] = None,
+        balances_only: Annotated[str | None, Query(alias="balances-only")] = None,
     ) -> dict[str, Any]:
         # SimpleFIN v1.0 specifies HTTP 403 (not 401) for invalid or revoked Basic Auth credentials.
-        # Extra query params (e.g. balances-only, start-date) are ignored; transactions are [].
         parsed = _parse_basic_auth(request.headers.get("authorization"))
         if parsed is None or not verify_basic_auth(state_store, parsed[0], parsed[1]):
             raise HTTPException(status_code=403, detail="Invalid or revoked credentials")
@@ -113,6 +124,9 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         sfin_url = f"{str(request.base_url).rstrip('/')}/simplefin"
         requested_ids = set(account) if account else None
+        parsed_start = _parse_optional_int(start_date)
+        parsed_end = _parse_optional_int(end_date)
+        is_balances_only = (balances_only or "").strip().lower() in {"1", "true", "yes"}
 
         errors: list[str] = []
         accounts_payload: list[dict[str, Any]] = []
@@ -138,7 +152,13 @@ def create_app(
                         stale_after_seconds=stale_after_seconds,
                     )
                 )
-                account_obj = source_state.to_simplefin_account(sfin_url, fallback_org=fallback_org)
+                account_obj = source_state.to_simplefin_account(
+                    sfin_url,
+                    fallback_org=fallback_org,
+                    start_date=parsed_start,
+                    end_date=parsed_end,
+                    balances_only=is_balances_only,
+                )
                 if account_obj is None:
                     continue
                 if requested_ids is not None and account_obj["id"] not in requested_ids:

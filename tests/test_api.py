@@ -24,7 +24,13 @@ from simplefin_bridge.auth import (
 )
 from simplefin_bridge.cli import main as cli_main
 from simplefin_bridge.config import KNOWN_SOURCES, Config
-from simplefin_bridge.models import SourceOrg, SourceState, format_local_time, source_state_key
+from simplefin_bridge.models import (
+    BalanceTransaction,
+    SourceOrg,
+    SourceState,
+    format_local_time,
+    source_state_key,
+)
 from simplefin_bridge.sources import SOURCE_SPECS, build_sources
 from simplefin_bridge.storage import LocalFileStateStore
 from simplefin_bridge.sync import sync_source
@@ -438,3 +444,79 @@ def test_config_rejects_unknown_sources(monkeypatch) -> None:
     monkeypatch.setenv("ENABLED_SOURCES", "avanza,../bad")
     with pytest.raises(ValueError, match="Unknown source"):
         Config.from_env()
+
+
+def test_accounts_returns_and_filters_balance_delta_transactions(tmp_path: Path) -> None:
+    sid = KNOWN_SOURCES[0]
+    cfg = replace(_make_config(tmp_path), enabled_sources=(sid,))
+    store = LocalFileStateStore(tmp_path)
+    txs = [
+        BalanceTransaction(
+            id=f"{sid}-adj-1000",
+            posted=NOW - 200,
+            amount="100.00",
+            description="Balance Adjustment",
+            payee="Balance Adjustment",
+            memo="Balance 900.00 -> 1000.00 SEK",
+        ),
+        BalanceTransaction(
+            id=f"{sid}-adj-2000",
+            posted=NOW - 100,
+            amount="-25.50",
+            description="Balance Adjustment",
+            payee="Balance Adjustment",
+            memo="Balance 1000.00 -> 974.50 SEK",
+        ),
+    ]
+    store.write_json(
+        source_state_key(sid),
+        asdict(
+            SourceState(
+                source_id=sid,
+                balance="974.50",
+                last_success_at=NOW,
+                org=SOURCE_SPECS[sid].org,
+                transactions=txs,
+            )
+        ),
+    )
+
+    client = TestClient(_app(store, cfg), base_url=BASE_URL)
+    headers = _claim_headers(client, store)
+
+    # Full response includes both transactions in SimpleFIN v1.0 format
+    all_txs = client.get("/simplefin/accounts", headers=headers).json()["accounts"][0][
+        "transactions"
+    ]
+    assert all_txs == [
+        {
+            "id": f"{sid}-adj-1000",
+            "posted": NOW - 200,
+            "amount": "100.00",
+            "description": "Balance Adjustment",
+            "payee": "Balance Adjustment",
+            "transacted_at": NOW - 200,
+            "memo": "Balance 900.00 -> 1000.00 SEK",
+        },
+        {
+            "id": f"{sid}-adj-2000",
+            "posted": NOW - 100,
+            "amount": "-25.50",
+            "description": "Balance Adjustment",
+            "payee": "Balance Adjustment",
+            "transacted_at": NOW - 100,
+            "memo": "Balance 1000.00 -> 974.50 SEK",
+        },
+    ]
+
+    # start-date is inclusive, end-date is exclusive
+    filtered = client.get(
+        f"/simplefin/accounts?start-date={NOW - 200}&end-date={NOW - 100}", headers=headers
+    ).json()["accounts"][0]["transactions"]
+    assert [t["id"] for t in filtered] == [f"{sid}-adj-1000"]
+
+    # balances-only suppresses transactions
+    bal_only = client.get("/simplefin/accounts?balances-only=1", headers=headers).json()[
+        "accounts"
+    ][0]["transactions"]
+    assert bal_only == []
