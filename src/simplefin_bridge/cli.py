@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sys
+from decimal import Decimal, InvalidOperation
 
 from simplefin_bridge.auth import (
     active_credential_count,
@@ -38,6 +39,19 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Reset an open source circuit breaker so the next run syncs.",
     )
     p_reset.add_argument("--source", required=True, choices=KNOWN_SOURCES, help="Source to reset.")
+
+    p_baseline = sub.add_parser(
+        "set-baseline",
+        help="Seed a source's baseline SEK balance so the next sync emits a delta from it.",
+    )
+    p_baseline.add_argument(
+        "--source", required=True, choices=KNOWN_SOURCES, help="Source to seed."
+    )
+    p_baseline.add_argument(
+        "--balance",
+        required=True,
+        help="Current balance in your budgeting app (SEK, e.g. 12345.67 or 0).",
+    )
 
     sub.add_parser("status", help="Show cached source health and active credential count.")
     sub.add_parser("list-sources", help="Print registered source IDs as a comma-separated list.")
@@ -112,6 +126,18 @@ def main(argv: list[str] | None = None) -> int:
 
         reset_circuit(store, args.source)
         print(f"Reset circuit breaker for '{args.source}'.")
+        return 0
+
+    if args.command == "set-baseline":
+        from simplefin_bridge.sync import set_baseline
+
+        try:
+            amount = Decimal(args.balance)
+            formatted = set_baseline(store, args.source, amount)
+        except (InvalidOperation, ValueError) as exc:
+            print(f"Error: invalid balance {args.balance!r}: {exc}", file=sys.stderr)
+            return 1
+        print(f"Set baseline for '{args.source}' to {formatted} {CURRENCY}.")
         return 0
 
     # args.command == "status"

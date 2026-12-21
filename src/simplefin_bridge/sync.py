@@ -92,3 +92,14 @@ def reset_circuit(store: StateStore, source_id: str) -> None:
     state.circuit_open = False
     state.last_error = None
     store.write_json(source_state_key(source_id), asdict(state))
+
+
+def set_baseline(store: StateStore, source_id: str, balance: Decimal) -> str:
+    """Set the stored balance baseline so the next sync emits a delta from this amount."""
+    if not balance.is_finite():
+        raise ValueError("Balance must be a finite decimal number.")
+    formatted = format_sek(balance)
+    state = read_source_state(store, source_id) or SourceState(source_id=source_id)
+    state.balance = formatted
+    store.write_json(source_state_key(source_id), asdict(state))
+    return formatted

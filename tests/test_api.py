@@ -234,6 +234,10 @@ def test_cli_mock_workflow(tmp_path: Path, monkeypatch, capsys) -> None:
     assert status_data["active_credentials"] == 0
 
     assert cli_main(["reset-circuit", "--source", KNOWN_SOURCES[0]]) == 0
+    assert cli_main(["set-baseline", "--source", KNOWN_SOURCES[0], "--balance", "500.25"]) == 0
+    assert "500.25 SEK" in capsys.readouterr().out
+    assert cli_main(["set-baseline", "--source", KNOWN_SOURCES[0], "--balance", "NaN"]) == 1
+    assert "invalid balance" in capsys.readouterr().err
     assert cli_main(["revoke-tokens"]) == 0
 
 

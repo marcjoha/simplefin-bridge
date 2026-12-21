@@ -31,7 +31,7 @@ To avoid hammering sources (especially Avanza 2FA logins) and keep credentials o
 
 - `src/simplefin_bridge/api.py` — FastAPI app serving cached snapshots and `/claim/{token}` (imports only stdlib-only metadata, never `sync` or live provider modules; enforced by `tests/test_api.py`).
 - `src/simplefin_bridge/auth.py` — Setup Token minting/claiming and Basic Auth verification against `state/auth.json`.
-- `src/simplefin_bridge/cli.py` — Entry point for `sync`, `status`, `create-token`, `revoke-tokens`, `reset-circuit`, `list-sources`, and `prompt-secret`.
+- `src/simplefin_bridge/cli.py` — Entry point for `sync`, `status`, `create-token`, `revoke-tokens`, `reset-circuit`, `set-baseline`, `list-sources`, and `prompt-secret`.
 - `src/simplefin_bridge/sync.py` — Single-attempt sync loop and auth-only circuit breaker.
 - `src/simplefin_bridge/sources/` — `Source` base class (`base.py`), dependency-free provider registry (`registry.py`), `avanza.py`, `coinbase.py`, `mock.py`, and generic lazy loader (`__init__.py`).
 - `src/simplefin_bridge/models.py` — `SourceOrg`, `SourceState`, storage key helpers, and Stockholm time/SEK formatting (provider-agnostic).
@@ -115,16 +115,24 @@ Commit first. `deploy.sh` builds both images in parallel via Cloud Build, tags t
 > **Public access:** the API is deployed with `--no-invoker-iam-check` instead of an `allUsers` invoker binding, so it stays reachable in organizations that enforce Domain Restricted Sharing. Authentication is handled by the SimpleFIN Basic Auth credentials.
 
 ### 5. Initial sync & pairing with ZeroSum
-1. Trigger one manual sync:
+1. *(Optional, recommended for existing tracking accounts)* Because SimpleFIN is read-only, the bridge cannot read your current ledger balance in ZeroSum. If you are linking to existing tracking accounts (or want a brand-new `0,00 kr` account to auto-populate on first sync), seed each source's starting balance before syncing so the first sync emits a catch-up `Balance Adjustment` transaction (skip this if you prefer to click **Reconcile** once in ZeroSum):
+   ```bash
+   STATE_BACKEND=gcs GCS_BUCKET=<GCP_PROJECT_ID>-simplefin-bridge-state \
+     PYTHONPATH=src .venv/bin/python -m simplefin_bridge.cli set-baseline --source avanza --balance <CURRENT_ZEROSUM_BALANCE>
+   STATE_BACKEND=gcs GCS_BUCKET=<GCP_PROJECT_ID>-simplefin-bridge-state \
+     PYTHONPATH=src .venv/bin/python -m simplefin_bridge.cli set-baseline --source coinbase --balance <CURRENT_ZEROSUM_BALANCE>
+   ```
+   *(Pass `0` for a brand-new empty tracking account.)*
+2. Trigger one manual sync:
    ```bash
    gcloud run jobs execute simplefin-bridge-sync --region=europe-north2 --project=<GCP_PROJECT_ID> --wait
    ```
-2. Mint a one-time SimpleFIN Setup Token (valid 15 minutes) **from your own terminal**. The command refuses to run inside the Cloud Run Job, where the token would end up in Cloud Logging. Prerequisites: `gcloud auth application-default login`, and object access on the bucket for your user (project owners have it; otherwise grant `roles/storage.objectUser` on the bucket).
+3. Mint a one-time SimpleFIN Setup Token (valid 15 minutes) **from your own terminal**. The command refuses to run inside the Cloud Run Job, where the token would end up in Cloud Logging. Prerequisites: `gcloud auth application-default login`, and object access on the bucket for your user (project owners have it; otherwise grant `roles/storage.objectUser` on the bucket).
    ```bash
    STATE_BACKEND=gcs GCS_BUCKET=<GCP_PROJECT_ID>-simplefin-bridge-state \
      PYTHONPATH=src .venv/bin/python -m simplefin_bridge.cli create-token --base-url <API_URL>
    ```
-3. In ZeroSum, go to **Bank Sync → Your own provider / Connect SimpleFIN** and paste the Setup Token. Link each account, then run a one-time **Reconcile** on each tracking account to align the starting balance with the bridge's baseline; subsequent daily syncs post automatic `Balance Adjustment` delta transactions.
+4. In ZeroSum, go to **Bank Sync → Your own provider / Connect SimpleFIN**, paste the Setup Token, and link each account. If you skipped step 1, run a one-time **Reconcile** on each tracking account to match the bridge's baseline; subsequent daily syncs post automatic `Balance Adjustment` delta transactions.
 
 ### Operations
 - **Circuit breaker tripped:** fix the cause (for example, update credentials with `set-secrets.sh`), then reset and trigger a sync:

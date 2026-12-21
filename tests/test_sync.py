@@ -11,7 +11,7 @@ from simplefin_bridge.models import (
 )
 from simplefin_bridge.sources.base import Source, SourceAuthError, SourceError
 from simplefin_bridge.storage import LocalFileStateStore
-from simplefin_bridge.sync import reset_circuit, sync_source
+from simplefin_bridge.sync import reset_circuit, set_baseline, sync_source
 
 
 class StubSource(Source):
@@ -138,3 +138,29 @@ def test_sync_records_balance_delta_transactions_and_prunes_old(tmp_path: Path) 
     state = SourceState.from_dict(store.read_json(source_state_key("demo")))
     assert [t.posted for t in state.transactions] == [1_259_200, later]
     assert [t.amount for t in state.transactions] == ["-50.25", "100.00"]
+
+
+def test_set_baseline_seeds_first_sync_delta_and_preserves_existing_state(tmp_path: Path) -> None:
+    store = LocalFileStateStore(tmp_path)
+    source = StubSource("demo", balance="1250.50")
+
+    # Seeding before first sync does not publish an account yet (last_success_at is None)
+    assert set_baseline(store, "demo", Decimal("1000")) == "1000.00"
+    seeded = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert seeded.balance == "1000.00"
+    assert seeded.last_success_at is None
+
+    # First real sync emits the catch-up delta from the seeded baseline
+    assert sync_source(store, source, now=1_000_000) == "ok"
+    synced = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert synced.balance == "1250.50"
+    assert len(synced.transactions) == 1
+    assert synced.transactions[0].amount == "250.50"
+    assert synced.transactions[0].memo == "Balance 1000.00 -> 1250.50 SEK"
+
+    # Re-seeding later preserves last_success_at and prior transactions
+    assert set_baseline(store, "demo", Decimal("1200.00")) == "1200.00"
+    reseeded = SourceState.from_dict(store.read_json(source_state_key("demo")))
+    assert reseeded.balance == "1200.00"
+    assert reseeded.last_success_at == 1_000_000
+    assert len(reseeded.transactions) == 1
