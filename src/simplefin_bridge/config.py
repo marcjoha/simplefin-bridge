@@ -16,7 +16,7 @@ class Config:
     enabled_sources: tuple[str, ...] = KNOWN_SOURCES
     secrets_dir: Path = Path("/run/secrets")
     log_level: str = "INFO"
-    stale_after_hours: int = 13
+    stale_after_hours: int = 26
 
     def __post_init__(self) -> None:
         unknown = [s for s in self.enabled_sources if s not in KNOWN_SOURCES]
@@ -42,5 +42,5 @@ class Config:
             enabled_sources=tuple(s.strip() for s in raw_sources.split(",") if s.strip()),
             secrets_dir=Path(os.getenv("SECRETS_DIR", "/run/secrets")),
             log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
-            stale_after_hours=int(os.getenv("STALE_AFTER_HOURS", "13")),
+            stale_after_hours=int(os.getenv("STALE_AFTER_HOURS", "26")),
         )

@@ -7,7 +7,7 @@ source "${SCRIPT_DIR}/_common.sh"
 
 if [[ $# -lt 1 ]]; then
   echo "Usage: $0 <GCP_PROJECT_ID>" >&2
-  echo "Optional env: REGION=europe-north2 SCHEDULER_REGION=europe-west1 ENABLED_SOURCES=<csv> GCS_BUCKET=<bucket> BUILD_BUCKET=<bucket> STALE_AFTER_HOURS=13 ALLOW_DIRTY=1" >&2
+  echo "Optional env: REGION=europe-north2 SCHEDULER_REGION=europe-west1 ENABLED_SOURCES=<csv> GCS_BUCKET=<bucket> BUILD_BUCKET=<bucket> STALE_AFTER_HOURS=26 ALLOW_DIRTY=1" >&2
   exit 1
 fi
 
@@ -19,10 +19,10 @@ ENABLED_SOURCES="${ENABLED_SOURCES:-}"
 GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-simplefin-bridge-state}"
 BUILD_BUCKET="${BUILD_BUCKET:-${PROJECT_ID}-simplefin-bridge-build}"
 AR_REPO="${AR_REPO:-simplefin-bridge}"
-SCHEDULE="${SCHEDULE:-0 0,6,12,18 * * *}"
+SCHEDULE="${SCHEDULE:-0 3 * * *}"
 # Hours without a successful sync before the API reports a source as stale; raise it if you
-# lengthen SCHEDULE.
-STALE_AFTER_HOURS="${STALE_AFTER_HOURS:-13}"
+# lengthen SCHEDULE. Default 26 covers the 25-hour autumn DST day plus job runtime.
+STALE_AFTER_HOURS="${STALE_AFTER_HOURS:-26}"
 
 API_SERVICE="simplefin-bridge-api"
 SYNC_JOB="simplefin-bridge-sync"
