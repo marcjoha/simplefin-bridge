@@ -11,9 +11,9 @@ To avoid hammering sources (especially Avanza 2FA logins) and keep credentials o
   - `GET /simplefin/info`
   - `POST /claim/{token}`
   - `GET /simplefin/accounts`
-- **Private Source Sync (`simplefin-bridge-sync`, Cloud Run Job)**: Playwright + Python container triggered by Cloud Scheduler (`0 3 * * *`, `Europe/Stockholm`, `--max-retries=0`; hosted in `SCHEDULER_REGION`, default `europe-west1`, since Cloud Scheduler is not available in `europe-north2`). Mounts Secret Manager credentials as read-only files under `/run/secrets/<source>/credentials.json`.
+- **Private Source Sync (`simplefin-bridge-sync`, Cloud Run Job)**: Playwright + Python container triggered by Cloud Scheduler (`0 1 * * *`, `Europe/Stockholm`, `--max-retries=0`; hosted in `SCHEDULER_REGION`, default `europe-west1`, since Cloud Scheduler is not available in `europe-north2`). Mounts Secret Manager credentials as read-only files under `/run/secrets/<source>/credentials.json`.
 - **Anti-hammering guards**:
-  - Syncing runs only via Cloud Scheduler once daily at 03:00 (`--max-retries=0`), never on public API requests.
+  - Syncing runs only via Cloud Scheduler once daily at 01:00 (`--max-retries=0`), never on public API requests.
   - Auth-only circuit breaker: an **auth failure** (bad credentials, HTTP 401/403, 2FA not reached) pauses syncing immediately until `reset-circuit` is run. **Transient failures** (timeouts, 5xx, parse errors) keep the cached balance intact, surface a short message in SimpleFIN `errors`, and retry on the next scheduled run. If no sync has succeeded for `STALE_AFTER_HOURS` (default 26, covering a 25-hour DST fallback day plus job runtime), the API also reports the source as overdue, which catches job executions that die before writing state. Full error details stay in the job logs and GCS state.
 
 ### SimpleFIN Pairing Flow

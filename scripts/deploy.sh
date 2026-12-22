@@ -19,7 +19,7 @@ ENABLED_SOURCES="${ENABLED_SOURCES:-}"
 GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-simplefin-bridge-state}"
 BUILD_BUCKET="${BUILD_BUCKET:-${PROJECT_ID}-simplefin-bridge-build}"
 AR_REPO="${AR_REPO:-simplefin-bridge}"
-SCHEDULE="${SCHEDULE:-0 3 * * *}"
+SCHEDULE="${SCHEDULE:-0 1 * * *}"
 # Hours without a successful sync before the API reports a source as stale; raise it if you
 # lengthen SCHEDULE. Default 26 covers the 25-hour autumn DST day plus job runtime.
 STALE_AFTER_HOURS="${STALE_AFTER_HOURS:-26}"
