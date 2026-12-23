@@ -6,10 +6,11 @@ from dataclasses import asdict
 from decimal import Decimal
 
 from simplefin_bridge.models import (
-    CURRENCY,
+    ADJUSTMENT_PAYEE,
     TRANSACTION_RETENTION_SECONDS,
     BalanceTransaction,
     SourceState,
+    format_adjustment_memo,
     format_sek,
     source_state_key,
 )
@@ -59,19 +60,24 @@ def sync_source(
     new_balance = format_sek(total_sek)
     prev_balance = state.balance
     if prev_balance is not None:
-        delta = Decimal(new_balance) - Decimal(prev_balance)
+        prev_dec = Decimal(prev_balance)
+        new_dec = Decimal(new_balance)
+        delta = new_dec - prev_dec
         if delta != Decimal("0.00"):
             tx_id = f"{sid}-adj-{ts}"
             if any(t.id == tx_id for t in state.transactions):
                 tx_id = f"{tx_id}-{len(state.transactions)}"
+            prev_ts = state.transactions[-1].posted if state.transactions else state.last_success_at
             state.transactions.append(
                 BalanceTransaction(
                     id=tx_id,
                     posted=ts,
                     amount=format_sek(delta),
-                    description="Balance Adjustment",
-                    payee="Balance Adjustment",
-                    memo=f"Balance {prev_balance} -> {new_balance} {CURRENCY}",
+                    description=ADJUSTMENT_PAYEE,
+                    payee=ADJUSTMENT_PAYEE,
+                    memo=format_adjustment_memo(
+                        prev_dec, new_dec, prev_ts=prev_ts, now_ts=ts
+                    ),
                 )
             )
     cutoff = ts - TRANSACTION_RETENTION_SECONDS

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 CURRENCY = "SEK"
 STOCKHOLM_TZ = ZoneInfo("Europe/Stockholm")
 TRANSACTION_RETENTION_SECONDS = 90 * 86400
+ADJUSTMENT_PAYEE = "Balance Adjustment (simplefin-bridge)"
 
 
 def source_state_key(source_id: str) -> str:
@@ -27,6 +28,45 @@ def format_local_time(ts: int) -> str:
 def format_sek(amount: Decimal) -> str:
     """Quantize a SEK total to two decimals using standard half-up rounding."""
     return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def format_sek_display(amount: Decimal) -> str:
+    """Format a SEK amount in Swedish locale style, e.g. '9 251 835,78 kr'."""
+    quantized = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    sign = "-" if quantized < 0 else ""
+    whole, frac = f"{abs(quantized):.2f}".split(".")
+    grouped = f"{int(whole):,}".replace(",", " ")
+    return f"{sign}{grouped},{frac} kr"
+
+
+def format_adjustment_memo(
+    prev_balance: Decimal,
+    new_balance: Decimal,
+    *,
+    prev_ts: int | None,
+    now_ts: int,
+) -> str:
+    """Format a Swedish-locale note with % change, multi-day span, and new total."""
+    total_str = f"Total: {format_sek_display(new_balance)}"
+    if prev_balance <= 0:
+        return total_str
+
+    delta = new_balance - prev_balance
+    pct = (abs(delta) / prev_balance * Decimal("100")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    sign = "+" if delta >= 0 else "-"
+    pct_str = f"{sign}{f'{pct:.2f}'.replace('.', ',')}%"
+
+    span_str = ""
+    if prev_ts is not None:
+        prev_date = datetime.fromtimestamp(prev_ts, tz=UTC).astimezone(STOCKHOLM_TZ).date()
+        now_date = datetime.fromtimestamp(now_ts, tz=UTC).astimezone(STOCKHOLM_TZ).date()
+        days = (now_date - prev_date).days
+        if days >= 2:
+            span_str = f" ({days}d)"
+
+    return f"{pct_str}{span_str} · {total_str}"
 
 
 @dataclass(frozen=True)
@@ -52,7 +92,7 @@ class BalanceTransaction:
     posted: int
     amount: str
     description: str
-    payee: str = "Balance Adjustment"
+    payee: str = ADJUSTMENT_PAYEE
     memo: str = ""
 
     @classmethod

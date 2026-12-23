@@ -1,6 +1,6 @@
 # simplefin-bridge
 
-A **SimpleFIN Protocol (v1.0)** bridge designed for Google Cloud Run (`europe-north2`) and budgeting apps like **ZeroSum**, shipping with **Avanza** (Playwright) and **Coinbase** (CDP ES256 JWT) sources. Each source is exposed as one total-balance account in SEK, emitting synthetic `Balance Adjustment` delta transactions whenever a sync observes a balance change (retained for 90 days) so tracking accounts update automatically.
+A **SimpleFIN Protocol (v1.0)** bridge designed for Google Cloud Run (`europe-north2`) and budgeting apps like **ZeroSum**, shipping with **Avanza** (Playwright) and **Coinbase** (CDP ES256 JWT) sources. Each source is exposed as one total-balance account in SEK, emitting synthetic `Balance Adjustment (simplefin-bridge)` delta transactions (with `%` change, multi-day span, and running SEK total in `memo`, retained for 90 days) whenever a sync observes a balance change so tracking accounts update automatically.
 
 ## Architecture
 
